@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ config('app.name', 'Event Dashboard') }}</title>
+    <title>EventSync</title>
 
     {{-- Bootstrap --}}
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -81,7 +81,7 @@
 <body>
     {{-- Sidebar --}}
     <div class="sidebar">
-        <h4 class="text-center mb-4">{{ config('app.name', 'Dashboard') }}</h4>
+        <h4 class="text-center mb-4">EventSync</h4>
         <a href="{{ url('/') }}" class="{{ request()->is('/') ? 'active' : '' }}">🏠 Dashboard</a>
         <a href="{{ route('events.index') }}">🎉 Events</a>
         <a href="{{ route('categories.index') }}">📂 Categories</a>

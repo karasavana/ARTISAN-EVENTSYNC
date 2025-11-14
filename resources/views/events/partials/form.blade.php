@@ -20,9 +20,12 @@
 <div class="row">
     <div class="col-md-6 mb-3">
         <label class="form-label">Date</label>
-        <input type="date" name="date"
+        <input type="date" name="date" id="event-date"
                class="form-control @error('date') is-invalid @enderror"
                value="{{ old('date', request('date', $event->date)) }}">
+        <div id="date-warning" class="text-warning small mt-1" style="display: none;">
+            DATE IS ALREADY PASSED, PROCEED TO ANY OTHER DAY
+        </div>
         @error('date')
             <div class="invalid-feedback">{{ $message }}</div>
         @enderror
@@ -103,3 +106,35 @@
     @enderror
 </div>
 
+<script>
+    (function () {
+        var dateInput = document.getElementById('event-date');
+        var warningEl = document.getElementById('date-warning');
+
+        if (!dateInput || !warningEl) {
+            return;
+        }
+
+        function checkDate() {
+            var value = dateInput.value;
+            if (!value) {
+                warningEl.style.display = 'none';
+                return;
+            }
+
+            var selected = new Date(value + 'T00:00:00');
+            var today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            if (selected < today) {
+                warningEl.style.display = '';
+            } else {
+                warningEl.style.display = 'none';
+            }
+        }
+
+        dateInput.addEventListener('change', checkDate);
+        dateInput.addEventListener('input', checkDate);
+        checkDate();
+    })();
+</script>

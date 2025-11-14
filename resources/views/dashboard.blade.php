@@ -79,6 +79,28 @@ document.addEventListener('DOMContentLoaded', function() {
         events: eventsUrl,
         selectable: true,
         selectMirror: true,
+        eventDidMount: function(info) {
+            var event = info.event;
+            var el = info.el;
+
+            if (!event.start || !el) {
+                return;
+            }
+
+            // Normalize dates to compare just the day
+            var start = new Date(event.start);
+            var today = new Date();
+            today.setHours(0, 0, 0, 0);
+            start.setHours(0, 0, 0, 0);
+
+            var isPast = start < today;
+            var status = (event.extendedProps && event.extendedProps.status) ? String(event.extendedProps.status).toLowerCase() : '';
+            var isCompleted = status === 'completed';
+
+            if (isPast || isCompleted) {
+                el.style.textDecoration = 'line-through';
+            }
+        },
         dateClick: function(info) {
             // Click on a day: route to create with date prefilled (no time)
             const url = new URL('{{ route('events.create') }}', window.location.origin);

@@ -6,6 +6,9 @@ use App\Models\Event;
 use App\Models\Category;
 use App\Models\Department;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 
 class EventController extends Controller
 {
@@ -33,7 +36,7 @@ class EventController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'date' => 'nullable|date',
@@ -45,7 +48,61 @@ class EventController extends Controller
             'department_id' => 'nullable|exists:departments,id',
         ]);
 
+        $validator->after(function ($v) use ($request) {
+            $date = $request->input('date');
+            $time = $request->input('time');
+            $venue = $request->input('venue');
+
+            if ($date && $time && $venue) {
+                try {
+                    $normalizedTime = Carbon::parse($time)->format('H:i:s');
+                } catch (\Throwable $e) {
+                    $v->errors()->add('time', 'Invalid time format.');
+                    return;
+                }
+                $conflict = Event::where('date', $date)
+                    ->where('time', $normalizedTime)
+                    ->where('venue', $venue)
+                    ->exists();
+                if ($conflict) {
+                    $v->errors()->add('time', 'Time conflicts to another event or its occupied');
+                }
+
+                // Also block if requested time falls within any existing schedule range for same date+venue
+                // Includes schedules with no end_time (treated as open-ended)
+                $rangeConflict = DB::table('events as e')
+                    ->join('schedules as s', 's.event_id', '=', 'e.id')
+                    ->where('e.date', $date)
+                    ->where('e.venue', $venue)
+                    ->whereNotNull('s.start_time')
+                    ->where(function ($q) use ($normalizedTime) {
+                        $q->where(function ($q2) use ($normalizedTime) {
+                            $q2->whereNotNull('s.end_time')
+                               ->where('s.start_time', '<=', $normalizedTime)
+                               ->where('s.end_time', '>=', $normalizedTime);
+                        })->orWhere(function ($q3) use ($normalizedTime) {
+                            $q3->whereNull('s.end_time')
+                               ->where('s.start_time', '<=', $normalizedTime);
+                        });
+                    })
+                    ->exists();
+                if ($rangeConflict) {
+                    $v->errors()->add('time', 'Time conflicts to another event or its occupied');
+                }
+            }
+        });
+
+        if ($validator->fails()) {
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $validated = $validator->validated();
+
         $validated['created_by'] = auth()->id() ?? 1; // fallback if no auth yet
+        // Normalize time to H:i:s for consistency
+        if (!empty($validated['time'])) {
+            $validated['time'] = Carbon::parse($validated['time'])->format('H:i:s');
+        }
 
         Event::create($validated);
 
@@ -76,7 +133,7 @@ class EventController extends Controller
      */
     public function update(Request $request, Event $event)
     {
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'date' => 'nullable|date',
@@ -87,6 +144,63 @@ class EventController extends Controller
             'category_id' => 'nullable|exists:categories,id',
             'department_id' => 'nullable|exists:departments,id',
         ]);
+
+        $validator->after(function ($v) use ($request, $event) {
+            $date = $request->input('date');
+            $time = $request->input('time');
+            $venue = $request->input('venue');
+
+            if ($date && $time && $venue) {
+                try {
+                    $normalizedTime = Carbon::parse($time)->format('H:i:s');
+                } catch (\Throwable $e) {
+                    $v->errors()->add('time', 'Invalid time format.');
+                    return;
+                }
+                $conflict = Event::where('date', $date)
+                    ->where('time', $normalizedTime)
+                    ->where('venue', $venue)
+                    ->where('id', '!=', $event->id)
+                    ->exists();
+                if ($conflict) {
+                    $v->errors()->add('time', 'This time is unavailable or occupied by another event schedules.');
+                }
+
+                // Also block if requested time falls within any existing schedule range for same date+venue
+                // Includes schedules with no end_time (treated as open-ended)
+                $rangeConflict = DB::table('events as e')
+                    ->join('schedules as s', 's.event_id', '=', 'e.id')
+                    ->where('e.date', $date)
+                    ->where('e.venue', $venue)
+                    ->where('e.id', '!=', $event->id)
+                    ->whereNotNull('s.start_time')
+                    ->where(function ($q) use ($normalizedTime) {
+                        $q->where(function ($q2) use ($normalizedTime) {
+                            $q2->whereNotNull('s.end_time')
+                               ->where('s.start_time', '<=', $normalizedTime)
+                               ->where('s.end_time', '>=', $normalizedTime);
+                        })->orWhere(function ($q3) use ($normalizedTime) {
+                            $q3->whereNull('s.end_time')
+                               ->where('s.start_time', '<=', $normalizedTime);
+                        });
+                    })
+                    ->exists();
+                if ($rangeConflict) {
+                    $v->errors()->add('time', 'This time is unavailable or occupied by another event schedules.');
+                }
+            }
+        });
+
+        if ($validator->fails()) {
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $validated = $validator->validated();
+
+        // Normalize time
+        if (!empty($validated['time'])) {
+            $validated['time'] = Carbon::parse($validated['time'])->format('H:i:s');
+        }
 
         $event->update($validated);
 
